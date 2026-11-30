@@ -8,13 +8,14 @@ import { createClock } from '@/lib/clock';
 import { getConfig } from '@/lib/config';
 import { getDeviceInfo } from '@/lib/device';
 import { isFirstLaunchAfterInstall } from '@/lib/fresh-install';
+import { nativeQueryManagerSources } from '@/lib/query';
 import { createTokenStorage } from '@/lib/token-storage';
 
 import { RootStore, type RootStoreDeps } from './root-store';
 
 const RootStoreContext = createContext<RootStore | null>(null);
 
-/** The real dependencies: the server from the config, secure storage, this phone, the real clock. */
+/** The real dependencies: the server from the config, secure storage, this phone, the real clock and network. */
 function realDeps(): RootStoreDeps {
   return {
     locales: getLocales(),
@@ -25,6 +26,7 @@ function realDeps(): RootStoreDeps {
     device: getDeviceInfo(),
     clock: createClock(),
     isFirstLaunchAfterInstall,
+    queryManagerSources: nativeQueryManagerSources(),
   };
 }
 

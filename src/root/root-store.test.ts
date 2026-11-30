@@ -1,4 +1,8 @@
+import { onlineManager } from '@tanstack/query-core';
+
 import { ApiError, SignedOutError } from '@/lib/api';
+import { shouldRetry } from '@/lib/query';
+import { fakeSource } from '@/lib/query/fake-source';
 import type { StoredTokens } from '@/lib/token-storage';
 
 import { RootStore } from './root-store';
@@ -100,6 +104,25 @@ describe('RootStore', () => {
     root.queryClient.setQueryData(['example'], { ok: true });
     root.dispose();
     expect(root.queryClient.getQueryData(['example'])).toBeUndefined();
+  });
+
+  it('feeds TanStack the app state and the network until disposed', () => {
+    const appActive = fakeSource<boolean>();
+    const online = fakeSource<boolean>();
+    const root = new RootStore(testDeps({ queryManagerSources: { appActive, online } }));
+    expect(appActive.listeners.size).toBe(1);
+    online.emit(false);
+    expect(onlineManager.isOnline()).toBe(false);
+    online.emit(true);
+    root.dispose();
+    expect(appActive.listeners.size).toBe(0);
+    expect(online.listeners.size).toBe(0);
+  });
+
+  it('retries only what may work a moment later', () => {
+    const root = new RootStore(testDeps());
+    expect(root.queryClient.getDefaultOptions().queries?.retry).toBe(shouldRetry);
+    root.dispose();
   });
 
   describe('the session wiring', () => {

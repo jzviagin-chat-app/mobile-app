@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/query-core';
+import type { QueryClient } from '@tanstack/query-core';
 import type { i18n } from 'i18next';
 
 import {
@@ -12,6 +12,7 @@ import type { Clock } from '@/lib/clock';
 import type { DeviceInfo } from '@/lib/device';
 import { createI18n, pickLanguage } from '@/lib/i18n';
 import { log } from '@/lib/log';
+import { connectQueryManagers, createQueryClient, type QueryManagerSources } from '@/lib/query';
 import type { TokenStorage } from '@/lib/token-storage';
 
 export type RootStoreDeps = {
@@ -25,6 +26,8 @@ export type RootStoreDeps = {
   clock: Clock;
   /** True on the first launch after an install (see lib/fresh-install.ts). */
   isFirstLaunchAfterInstall: () => boolean;
+  /** The app's foreground state and the phone's network, for TanStack Query (lib/query/managers.ts). */
+  queryManagerSources: QueryManagerSources;
 };
 
 /**
@@ -46,7 +49,8 @@ export class RootStore {
   constructor(deps: RootStoreDeps) {
     this.deps = deps;
     this.i18n = createI18n(pickLanguage(deps.locales));
-    this.queryClient = new QueryClient();
+    this.queryClient = createQueryClient();
+    connectQueryManagers(deps.queryManagerSources);
     this.queryClient.mount();
     this.auth = new AuthStore({
       tokenStorage: deps.tokenStorage,
