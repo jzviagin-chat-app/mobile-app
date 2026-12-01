@@ -2,6 +2,7 @@
 import type { LoginProgress, SendBlocks } from '@/features/auth';
 import type { AuthApi } from '@/lib/api';
 import type { Clock } from '@/lib/clock';
+import { fakeSource } from '@/lib/query/fake-source';
 import type { SecureItem } from '@/lib/secure-item';
 import type { StoredTokens } from '@/lib/token-storage';
 
@@ -64,6 +65,7 @@ export function testDeps(overrides: Partial<RootStoreDeps> = {}) {
     device: { platform: 'android', name: 'Test phone' },
     clock: testClock,
     isFirstLaunchAfterInstall: () => false,
+    queryManagerSources: { appActive: fakeSource<boolean>(), online: fakeSource<boolean>() },
   };
   return { ...deps, ...overrides, fakeApi: api } as typeof deps &
     RootStoreDeps & { fakeApi: typeof api };

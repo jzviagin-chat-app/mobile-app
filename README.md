@@ -7,7 +7,8 @@ GitHub org `jzviagin-chat-app`; the system design (services, contracts, phases) 
 **This is the real app, not a throwaway demo.** It starts with only the login flow, but its structure is the
 foundation for everything that comes later (chats over WebSocket, local message store, media, push, E2E).
 
-> **Status: login done (phase 8 step 2 ✅); step 3 (the session) in progress: token refresh built.** Sign in
+> **Status: login done (phase 8 step 2 ✅); step 3 (the session) in progress: token refresh and the query
+> layer built.** Sign in
 > by SMS code (phone → code → display name for a new number), stay signed in across restarts, sign out.
 > Hebrew or English, light or dark, following the phone. Next: the devices screen (step 3, part 2).
 
@@ -61,6 +62,7 @@ tested with our Expo SDK, like a curated lockfile. `npm run doctor` checks it.
 | Secure storage | **expo-secure-store** (iOS Keychain / Android Keystore) | OS keychain (`keytar`) | Tokens never in AsyncStorage |
 | Styling | **`StyleSheet`** + our theme tokens (light + dark) | CSS-in-JS with design tokens | No extra layer to learn; nothing to migrate later |
 | Keyboard | **react-native-keyboard-controller** (+ `react-native-reanimated`) | – | Follows the keyboard natively, also with Android's edge-to-edge display (SDK 58 default), where the window doesn't shrink for it; recommended by Expo's keyboard guide. React Native's own `KeyboardAvoidingView` left the buttons behind the keyboard when a login step switched with it open |
+| Network status | **expo-network** | `navigator.onLine` | Tells TanStack Query when the phone is offline (§5); Expo's own module, versioned with the SDK |
 | i18n | **i18next** + `react-i18next` + **expo-localization** | i18next | The standard; typed keys; follows the phone language |
 | Validation | **zod 4** | zod | Config now; API/form edges later |
 | Tests | **Jest** (`jest-expo`) + **React Native Testing Library 14** | Jest + React Testing Library | Unit tests and screens rendered in Node |
@@ -114,8 +116,8 @@ src/
     home/                 The placeholder home screen
                           later: features/devices, features/chats, features/contacts, …
   lib/                    No UI, no stores: config (zod), i18n, log (masking), api/ (auth-service client),
-                          secure-item + token-storage (secure storage), fresh-install, device, clock
-                          later: lib/query (MobxQuery adapter, step 3)
+                          secure-item + token-storage (secure storage), fresh-install, device, clock,
+                          query/ (MobxQuery, the QueryClient, focus + online wiring)
   ui/                     Theme tokens + shared components (Screen, Text, Button, TextField, OtpInput)
 locales/                  he.json, en.json (same keys; typed)
 scripts/                  Dev scripts run on the Mac (api-gen, gen-country-names)
@@ -160,9 +162,10 @@ the action).
 **Components** that read stores are wrapped in `observer(...)`: MobX tracks what each render read and
 re-renders only those components when exactly that changes. Components never use `autorun`.
 
-**Request/reply data: the `MobxQuery` adapter** (step 3, ~40 lines in `src/lib/query/`). TanStack Query is
+**Request/reply data: the `MobxQuery` adapter** (`src/lib/query/mobx-query.ts`, step 3). TanStack Query is
 two layers: `@tanstack/query-core` (cache, dedup, retries, refetching; no React) and adapters like
-`useQuery`. A `MobxQuery` holds a core `QueryObserver` and a MobX atom:
+`useQuery`. A `MobxQuery` holds a core `QueryObserver` and its last result in an observable
+(`observableRef`), with `data`, `error`, `isPending`, `isPaused` as `computed`s:
 - When an `observer` first reads it, it subscribes (fetching if the data is stale); when nothing reads it,
   it unsubscribes. TanStack keeps the data cached for `gcTime`.
 - Its options are a function reading observables (e.g. an id). When the query key changes, it calls
@@ -170,7 +173,23 @@ two layers: `@tanstack/query-core` (cache, dedup, retries, refetching; no React)
   fetches. Each result → the atom reports a change → `computed`s recalculate → only the screens that read
   them re-render.
 - Built in: no race between keys (only results for the current key arrive), and an identical refetch
-  doesn't re-render (TanStack keeps the same object; MobX compares by reference).
+  doesn't re-render a reader of `data` (TanStack keeps the same data object; MobX compares by reference).
+- Results are handed over on TanStack's scheduler (`notifyManager.batchCalls`, like its React adapter), never
+  while MobX is rendering. Read outside `observer` / a reaction, it subscribes to nothing and returns the
+  last result it saw.
+
+**The QueryClient** (`createQueryClient()`, created by RootStore) retries only what may work a moment later:
+no answer (`NetworkError`) and `5xx`, at most twice; never a `4xx` (`authorized` already renewed the token
+after a 401) or a sign-out. Otherwise TanStack's defaults: stale at once, unused data dropped after 5 min.
+
+**Focus and online for React Native** (`src/lib/query/managers.ts`). On the web TanStack listens to the
+browser's focus and online events; a phone has neither, so RootStore feeds them in (its dependency
+`queryManagerSources`; tests pass fakes):
+- `focusManager` ← `AppState`: back in the foreground, stale queries that a screen is reading refetch. Only
+  those: the session itself still sends nothing on foreground (§7).
+- `onlineManager` ← `expo-network`: with no network, queries **pause** (`isPaused`: no request, no error)
+  and run when it returns. An unknown network type counts as online. It's the phone's network, not whether
+  our server answers: on the emulator, offline is airplane mode, not a removed `adb reverse`.
 
 Stores expose **getters** that turn JSON into app models (`devices.list`, `devices.linkedCount`) and
 **actions** for writes (`devices.remove(id)` = API call → `invalidateQueries`). We don't use
@@ -461,8 +480,10 @@ Each step is agreed with the owner, built on a branch and merged before the next
    tokens in secure storage; **sign-out** (moved here from step 3, to test the login repeatedly). API client
    + generated types, country picker, login progress that survives a restart.
 3. **Session**: 🔨 part 1 ✅ refresh (§7: before a request + on 401, one at a time), sign-out on
-   `invalid_refresh_token` with a notice, sign-out refreshing an expired token before logout; part 2: the devices screen (primary only); the `MobxQuery` adapter and TanStack's focus / online wiring for
-   React Native (`focusManager` ← `AppState`, `onlineManager` ← network status).
+   `invalid_refresh_token` with a notice, sign-out refreshing an expired token before logout. Part 2, three
+   PRs: ✅ the query layer (`MobxQuery`, the QueryClient's retry rule, `focusManager` ← `AppState`,
+   `onlineManager` ← `expo-network`); the devices list (a "Devices" button on the home screen for now,
+   later Settings → Linked devices); removing a device (every one but this phone, confirmed first).
 4. **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana.
 
 Later (recorded, not scheduled):
