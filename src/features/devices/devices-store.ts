@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core';
 import { makeAutoObservable } from 'mobx';
 
-import { NetworkError, SignedOutError, type DeviceOut } from '@/lib/api';
+import { NetworkError, type DeviceOut } from '@/lib/api';
 import { MobxQuery, type QueryStatus } from '@/lib/query';
 
 import { byCurrentThenLastUsed, toDevice, type Device } from './device';
@@ -42,16 +42,15 @@ export class DevicesStore {
     return (this.query.data ?? []).map(toDevice).sort(byCurrentThenLastUsed);
   }
 
-  /** What the query is doing (QueryStatus). A sign-out isn't an error here: the app leaves this screen. */
+  /** What the query is doing (QueryStatus). */
   get status(): QueryStatus {
-    const status = this.query.status;
-    return status === 'error' && this.error === null ? 'loading' : status;
+    return this.query.status;
   }
 
-  /** Why the last fetch failed, as a text code for the screen; null when it didn't (or was a sign-out). */
+  /** Why the last fetch failed, as a text code for the screen; null when it didn't fail. */
   get error(): DevicesError | null {
     const error = this.query.error;
-    if (error === null || error instanceof SignedOutError) return null;
+    if (error === null) return null;
     return error instanceof NetworkError ? 'no_connection' : 'server_error';
   }
 

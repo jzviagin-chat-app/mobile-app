@@ -19,47 +19,31 @@ export const DevicesScreen = observer(function DevicesScreen({
   devices: DevicesStore;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  // "today" / "yesterday" relative to when the screen was opened (a render must not read the clock).
-  const [now] = useState(Date.now);
   return (
     <Screen>
       <Text variant="title" accessibilityRole="header">
         {t('devices.title')}
       </Text>
-      {devices.loaded ? (
+      <DevicesBody devices={devices} />
+    </Screen>
+  );
+});
+
+/** No list yet: waiting, an error or a spinner. A list: an optional line above it, then the list. */
+const DevicesBody = observer(function DevicesBody({ devices }: { devices: DevicesStore }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  // "today" / "yesterday" relative to when the screen was opened (a render must not read the clock).
+  const [now] = useState(Date.now);
+  const waiting = devices.status === 'waiting';
+  const error = devices.status === 'error' ? devices.error : null;
+
+  if (!devices.loaded) {
+    if (waiting) return <Text muted>{t('devices.waiting')}</Text>;
+    if (error) {
+      return (
         <>
-          {devices.status === 'waiting' ? (
-            <Text variant="caption" muted>
-              {t('devices.waiting')}
-            </Text>
-          ) : devices.status === 'error' && devices.error ? (
-            <Text variant="caption" style={{ color: theme.colors.danger }}>
-              {t(`devices.errors.${devices.error}`)}
-            </Text>
-          ) : null}
-          <FlatList
-            testID="devices-list"
-            data={devices.list}
-            keyExtractor={(device) => device.id}
-            renderItem={({ item }) => <DeviceRow device={item} now={now} />}
-            contentContainerStyle={{ gap: theme.spacing.sm }}
-            refreshControl={
-              <RefreshControl
-                refreshing={devices.status === 'refreshing'}
-                onRefresh={() => void devices.refresh()}
-                tintColor={theme.colors.primary}
-                colors={[theme.colors.primary]}
-                progressBackgroundColor={theme.colors.surface}
-              />
-            }
-          />
-        </>
-      ) : devices.status === 'waiting' ? (
-        <Text muted>{t('devices.waiting')}</Text>
-      ) : devices.status === 'error' && devices.error ? (
-        <>
-          <Text style={{ color: theme.colors.danger }}>{t(`devices.errors.${devices.error}`)}</Text>
+          <Text style={{ color: theme.colors.danger }}>{t(`devices.errors.${error}`)}</Text>
           <Button
             testID="devices-retry"
             variant="secondary"
@@ -67,10 +51,40 @@ export const DevicesScreen = observer(function DevicesScreen({
             onPress={() => void devices.refresh()}
           />
         </>
-      ) : (
-        <ActivityIndicator testID="devices-loading" color={theme.colors.primary} />
+      );
+    }
+    return <ActivityIndicator testID="devices-loading" color={theme.colors.primary} />;
+  }
+
+  return (
+    <>
+      {waiting && (
+        <Text variant="caption" muted>
+          {t('devices.waiting')}
+        </Text>
       )}
-    </Screen>
+      {error && (
+        <Text variant="caption" style={{ color: theme.colors.danger }}>
+          {t(`devices.errors.${error}`)}
+        </Text>
+      )}
+      <FlatList
+        testID="devices-list"
+        data={devices.list}
+        keyExtractor={(device) => device.id}
+        renderItem={({ item }) => <DeviceRow device={item} now={now} />}
+        contentContainerStyle={{ gap: theme.spacing.sm }}
+        refreshControl={
+          <RefreshControl
+            refreshing={devices.status === 'refreshing'}
+            onRefresh={() => void devices.refresh()}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.surface}
+          />
+        }
+      />
+    </>
   );
 });
 

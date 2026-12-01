@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient } from '@tanstack/query-core';
 import { autorun } from 'mobx';
 
-import { ApiError, NetworkError, SignedOutError, type DeviceOut } from '@/lib/api';
+import { ApiError, NetworkError, type DeviceOut } from '@/lib/api';
 
 import { DevicesStore } from './devices-store';
 
@@ -81,13 +81,6 @@ describe('DevicesStore', () => {
     const store = shown(jest.fn(() => Promise.reject(error)));
     await until(() => store.status === 'error');
     expect(store.error).toBe(expected);
-  });
-
-  it('a sign-out is not shown as an error (the app leaves the screen)', async () => {
-    const store = shown(jest.fn(() => Promise.reject(new SignedOutError())));
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(store.error).toBeNull();
-    expect(store.status).toBe('loading');
   });
 
   it('"Try again" after an error: the list', async () => {
