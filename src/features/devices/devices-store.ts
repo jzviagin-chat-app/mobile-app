@@ -50,8 +50,9 @@ export class DevicesStore {
   /** Why the last fetch failed, as a text code for the screen; null when it didn't fail. */
   get error(): DevicesError | null {
     const error = this.query.error;
-    if (error === null) return null;
-    return error instanceof NetworkError ? 'no_connection' : 'server_error';
+    if (error instanceof NetworkError) return 'no_connection';
+    if (error !== null) return 'server_error';
+    return null;
   }
 
   /** Pull to refresh, or "Try again" after an error: `status` is `refreshing` meanwhile. */
