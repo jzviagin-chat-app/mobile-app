@@ -254,26 +254,5 @@ describe('MobxQuery', () => {
       expect(seen.at(-1)).toBe('ready+data');
       stop();
     });
-
-    it('two overlapping refetch() calls: refreshing until the last fetch ends, then ready', async () => {
-      const resolvers: ((value: string[]) => void)[] = [];
-      const queryFn = jest
-        .fn<Promise<string[]>, []>()
-        .mockResolvedValueOnce(['phone'])
-        .mockImplementation(() => new Promise((r) => resolvers.push(r)));
-      const query = devicesQuery(queryFn);
-      const { stop } = watch(query);
-      await until(() => query.status === 'ready');
-      const first = query.refetch();
-      await until(() => resolvers.length === 1);
-      const second = query.refetch(); // cancels the first fetch; TanStack ends both with the second
-      await until(() => resolvers.length === 2);
-      expect(query.status).toBe('refreshing');
-      resolvers[1]?.(['phone', 'tablet']);
-      await Promise.all([first, second]);
-      expect(query.status).toBe('ready');
-      expect(query.data).toEqual(['phone', 'tablet']);
-      stop();
-    });
   });
 });

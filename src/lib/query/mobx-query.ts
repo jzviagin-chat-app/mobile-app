@@ -54,8 +54,8 @@ export type MobxQueryOptions<TData, TKey extends QueryKey> = QueryObserverOption
  */
 export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
   result: QueryObserverResult<TData, Error>;
-  /** How many `refetch()` calls are running (a second pull while the first runs counts too). */
-  private refetches = 0;
+  /** A `refetch()` is running. */
+  private refreshing = false;
 
   private readonly observer: QueryObserver<TData, Error, TData, TData, TKey>;
   private readonly options: () => MobxQueryOptions<TData, TKey>;
@@ -65,14 +65,14 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
     this.options = options;
     this.observer = new QueryObserver(queryClient, options());
     this.result = this.observer.getCurrentResult();
-    makeObservable<this, 'setResult' | 'refetches' | 'countRefetch'>(this, {
+    makeObservable<this, 'setResult' | 'refreshing' | 'setRefreshing'>(this, {
       result: observableRef,
-      refetches: observable,
+      refreshing: observable,
       data: computed,
       error: computed,
       status: computed,
       setResult: action,
-      countRefetch: action,
+      setRefreshing: action,
     });
     onBecomeObserved(this, 'result', () => this.start());
     onBecomeUnobserved(this, 'result', () => this.stop());
@@ -92,7 +92,7 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
   get status(): QueryStatus {
     const { fetchStatus, status } = this.result;
     if (fetchStatus === 'paused') return 'waiting';
-    if (fetchStatus === 'fetching') return this.refetches > 0 ? 'refreshing' : 'loading';
+    if (fetchStatus === 'fetching') return this.refreshing ? 'refreshing' : 'loading';
     if (status === 'error') return 'error';
     if (status === 'success') return 'ready';
     return 'loading'; // nothing fetched yet
@@ -103,12 +103,9 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
    * ends. Errors end up in `error`, never thrown. Offline it waits for the network (`status` is `waiting`).
    */
   async refetch(): Promise<void> {
-    this.countRefetch(1);
-    try {
-      await this.observer.refetch();
-    } finally {
-      this.countRefetch(-1);
-    }
+    this.setRefreshing(true);
+    await this.observer.refetch();
+    this.setRefreshing(false);
   }
 
   /**
@@ -116,8 +113,8 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
    * the next tick), and without it `status` would read `loading` for a moment between `refreshing` and
    * `ready`.
    */
-  private countRefetch(change: 1 | -1): void {
-    this.refetches += change;
+  private setRefreshing(refreshing: boolean): void {
+    this.refreshing = refreshing;
     this.result = this.observer.getCurrentResult();
   }
 
