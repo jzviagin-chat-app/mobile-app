@@ -45,7 +45,6 @@ function shown(fetchDevices: jest.Mock<Promise<DeviceOut[]>, []>) {
   stopReading = autorun(() => {
     void store.status;
     void store.list;
-    void store.isRefreshing;
   });
   return store;
 }
@@ -67,7 +66,9 @@ describe('DevicesStore', () => {
       ]),
     );
     expect(store.status).toBe('loading');
+    expect(store.loaded).toBe(false);
     await until(() => store.status === 'ready');
+    expect(store.loaded).toBe(true);
     expect(store.list.map((d) => d.id)).toEqual(['me', 'new', 'old']);
     expect(store.error).toBeNull();
   });
@@ -89,18 +90,17 @@ describe('DevicesStore', () => {
     expect(store.status).toBe('loading');
   });
 
-  it('"Try again" after an error fetches again', async () => {
+  it('"Try again" after an error: the list', async () => {
     const fetchDevices = jest
       .fn<Promise<DeviceOut[]>, []>()
       .mockRejectedValueOnce(new NetworkError('offline'))
       .mockResolvedValueOnce([device('me', true, null)]);
     const store = shown(fetchDevices);
     await until(() => store.status === 'error');
-    const refreshing = store.refresh();
-    expect(store.refreshing).toBe(true);
-    await refreshing;
-    expect(store.refreshing).toBe(false);
+    expect(store.loaded).toBe(false);
+    await store.refresh();
     await until(() => store.status === 'ready');
+    expect(store.loaded).toBe(true);
     expect(store.list).toHaveLength(1);
   });
 
@@ -112,9 +112,9 @@ describe('DevicesStore', () => {
     const store = shown(fetchDevices);
     await until(() => store.status === 'ready');
     await store.refresh();
-    await until(() => store.error !== null);
-    expect(store.status).toBe('ready');
+    await until(() => store.status === 'error');
     expect(store.error).toBe('no_connection');
+    expect(store.loaded).toBe(true);
     expect(store.list).toHaveLength(1);
   });
 
@@ -126,19 +126,5 @@ describe('DevicesStore', () => {
     expect(fetchDevices).not.toHaveBeenCalled();
     onlineManager.setOnline(true);
     await until(() => store.status === 'ready');
-  });
-
-  it('a pull to refresh while offline shows no spinner, only "waiting"', async () => {
-    const store = shown(jest.fn(async () => [device('me', true, null)]));
-    await until(() => store.status === 'ready');
-    onlineManager.setOnline(false);
-    const refreshing = store.refresh();
-    await until(() => store.waitingForNetwork);
-    expect(store.refreshing).toBe(true);
-    expect(store.isRefreshing).toBe(false);
-    expect(store.status).toBe('ready');
-    onlineManager.setOnline(true); // the waiting refresh runs and ends
-    await refreshing;
-    expect(store.refreshing).toBe(false);
   });
 });

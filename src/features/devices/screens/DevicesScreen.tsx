@@ -27,28 +27,13 @@ export const DevicesScreen = observer(function DevicesScreen({
       <Text variant="title" accessibilityRole="header">
         {t('devices.title')}
       </Text>
-      {devices.status === 'loading' ? (
-        <ActivityIndicator testID="devices-loading" color={theme.colors.primary} />
-      ) : devices.status === 'waiting' ? (
-        <Text muted>{t('devices.waiting')}</Text>
-      ) : devices.status === 'error' && devices.error ? (
+      {devices.loaded ? (
         <>
-          <Text style={{ color: theme.colors.danger }}>{t(`devices.errors.${devices.error}`)}</Text>
-          <Button
-            testID="devices-retry"
-            variant="secondary"
-            title={t('devices.retry')}
-            loading={devices.refreshing}
-            onPress={() => void devices.refresh()}
-          />
-        </>
-      ) : (
-        <>
-          {devices.waitingForNetwork ? (
+          {devices.status === 'waiting' ? (
             <Text variant="caption" muted>
               {t('devices.waiting')}
             </Text>
-          ) : devices.error ? (
+          ) : devices.status === 'error' && devices.error ? (
             <Text variant="caption" style={{ color: theme.colors.danger }}>
               {t(`devices.errors.${devices.error}`)}
             </Text>
@@ -61,7 +46,7 @@ export const DevicesScreen = observer(function DevicesScreen({
             contentContainerStyle={{ gap: theme.spacing.sm }}
             refreshControl={
               <RefreshControl
-                refreshing={devices.isRefreshing}
+                refreshing={devices.status === 'refreshing'}
                 onRefresh={() => void devices.refresh()}
                 tintColor={theme.colors.primary}
                 colors={[theme.colors.primary]}
@@ -70,6 +55,20 @@ export const DevicesScreen = observer(function DevicesScreen({
             }
           />
         </>
+      ) : devices.status === 'waiting' ? (
+        <Text muted>{t('devices.waiting')}</Text>
+      ) : devices.status === 'error' && devices.error ? (
+        <>
+          <Text style={{ color: theme.colors.danger }}>{t(`devices.errors.${devices.error}`)}</Text>
+          <Button
+            testID="devices-retry"
+            variant="secondary"
+            title={t('devices.retry')}
+            onPress={() => void devices.refresh()}
+          />
+        </>
+      ) : (
+        <ActivityIndicator testID="devices-loading" color={theme.colors.primary} />
       )}
     </Screen>
   );

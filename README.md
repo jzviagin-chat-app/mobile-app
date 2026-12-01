@@ -169,7 +169,12 @@ re-renders only those components when exactly that changes. Components never use
 **Request/reply data: the `MobxQuery` adapter** (`src/lib/query/mobx-query.ts`, step 3). TanStack Query is
 two layers: `@tanstack/query-core` (cache, dedup, retries, refetching; no React) and adapters like
 `useQuery`. A `MobxQuery` holds a core `QueryObserver` and its last result in an observable
-(`observableRef`), with `data`, `error`, `isPending`, `isPaused` as `computed`s:
+(`observableRef`), with `data`, `error` and `status` as `computed`s. **What it has and what it's doing are
+separate:** `data` stays through every status (TanStack keeps the last good data during a refetch and after
+a failed one), and `status` is exactly one of `loading` (a fetch nobody asked for: the first load, back in
+the foreground, network back), `refreshing` (a `refetch()`: pull to refresh, "Try again"), `waiting`
+(offline), `error`, `ready`. The screen decides what to show with both (e.g. a list + the pull spinner while
+`refreshing`; a list + a line above it while `waiting`; a spinner when there is no data yet).
 - When an `observer` first reads it, it subscribes (fetching if the data is stale); when nothing reads it,
   it unsubscribes. TanStack keeps the data cached for `gcTime`.
 - Its options are a function reading observables (e.g. an id). When the query key changes, it calls
@@ -191,12 +196,12 @@ browser's focus and online events; a phone has neither, so RootStore feeds them 
 `queryManagerSources`; tests pass fakes):
 - `focusManager` ← `AppState`: back in the foreground, stale queries that a screen is reading refetch. Only
   those: the session itself still sends nothing on foreground (§7).
-- `onlineManager` ← `expo-network`: with no network, queries **pause** (`isPaused`: no request, no error)
+- `onlineManager` ← `expo-network`: with no network, queries **pause** (`status` `waiting`: no request, no error)
   and run when it returns. An unknown network type counts as online. It's the phone's network, not whether
   our server answers: on the emulator, offline is airplane mode, not a removed `adb reverse`.
 
 Stores expose **getters** that turn JSON into app models (`devices.list`: this phone first, then by last
-use; `devices.status`: `loading` / `waiting` / `error` / `ready`) and **actions** for writes
+use; `devices.error`: the text code of a failure) and **actions** for writes
 (`devices.remove(id)` = API call → `invalidateQueries`, step 3). The request itself goes through
 `root.authorized`, so a screen's query refreshes the token when it needs one. **Signing out clears the
 whole cache** (a reaction in RootStore), so the next account never sees the previous one's data. We don't
