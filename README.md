@@ -7,10 +7,11 @@ GitHub org `jzviagin-chat-app`; the system design (services, contracts, phases) 
 **This is the real app, not a throwaway demo.** It starts with only the login flow, but its structure is the
 foundation for everything that comes later (chats over WebSocket, local message store, media, push, E2E).
 
-> **Status: login done (phase 8 step 2 ✅); step 3 (the session) in progress: token refresh and the query
-> layer built.** Sign in
-> by SMS code (phone → code → display name for a new number), stay signed in across restarts, sign out.
-> Hebrew or English, light or dark, following the phone. Next: the devices screen (step 3, part 2).
+> **Status: login done (phase 8 step 2 ✅); step 3 (the session) in progress: token refresh, the query
+> layer and the devices list built.** Sign in
+> by SMS code (phone → code → display name for a new number), stay signed in across restarts, see the
+> account's devices, sign out. Hebrew or English, light or dark, following the phone. Next: removing a device
+> (step 3, part 2).
 
 ---
 
@@ -107,14 +108,17 @@ src/
   app/                    Routes only (Expo Router). Thin files: they pick the stores a screen needs.
     _layout.tsx           Root: config check, RootStoreProvider, RootNavigator
     auth.tsx              /auth → the login (all its steps)
-    (app)/                Logged-in routes. index.tsx → /  (placeholder home with "Sign out")
+    (app)/                Logged-in routes. index.tsx → /  (placeholder home: "Devices", "Sign out");
+                          devices.tsx → /devices (until Settings exists: later Settings → Linked devices)
   root/                   RootStore (creates and wires every store), RootStoreProvider + useRootStore(),
                           RootNavigator (signed in ⇄ signed out), test-deps (fakes for tests), MobX config
   features/
     auth/                 Login: AuthStore (session), LoginFlowStore (the login state machine), phone
                           numbers, countries, screens. Public surface: index.ts
     home/                 The placeholder home screen
-                          later: features/devices, features/chats, features/contacts, …
+    devices/              The account's signed-in devices: DevicesStore (a MobxQuery of GET /auth/devices),
+                          the list screen
+                          later: features/chats, features/contacts, …
   lib/                    No UI, no stores: config (zod), i18n, log (masking), api/ (auth-service client),
                           secure-item + token-storage (secure storage), fresh-install, device, clock,
                           query/ (MobxQuery, the QueryClient, focus + online wiring)
@@ -191,9 +195,12 @@ browser's focus and online events; a phone has neither, so RootStore feeds them 
   and run when it returns. An unknown network type counts as online. It's the phone's network, not whether
   our server answers: on the emulator, offline is airplane mode, not a removed `adb reverse`.
 
-Stores expose **getters** that turn JSON into app models (`devices.list`, `devices.linkedCount`) and
-**actions** for writes (`devices.remove(id)` = API call → `invalidateQueries`). We don't use
-`mobx-tanstack-query`: niche, and it requires MobX 6.
+Stores expose **getters** that turn JSON into app models (`devices.list`: this phone first, then by last
+use; `devices.status`: `loading` / `waiting` / `error` / `ready`) and **actions** for writes
+(`devices.remove(id)` = API call → `invalidateQueries`, step 3). The request itself goes through
+`root.authorized`, so a screen's query refreshes the token when it needs one. **Signing out clears the
+whole cache** (a reaction in RootStore), so the next account never sees the previous one's data. We don't
+use `mobx-tanstack-query`: niche, and it requires MobX 6.
 
 **Detail screens use per-id models, never a global `setId`.** The route param is the truth (`/users/[id]`):
 the screen calls `root.users.byId(id)`, which returns one model per id (kept in a map, removed when nothing
@@ -482,8 +489,9 @@ Each step is agreed with the owner, built on a branch and merged before the next
 3. **Session**: 🔨 part 1 ✅ refresh (§7: before a request + on 401, one at a time), sign-out on
    `invalid_refresh_token` with a notice, sign-out refreshing an expired token before logout. Part 2, three
    PRs: ✅ the query layer (`MobxQuery`, the QueryClient's retry rule, `focusManager` ← `AppState`,
-   `onlineManager` ← `expo-network`); the devices list (a "Devices" button on the home screen for now,
-   later Settings → Linked devices); removing a device (every one but this phone, confirmed first).
+   `onlineManager` ← `expo-network`); ✅ the devices list (a "Devices" button on the home screen for now,
+   later Settings → Linked devices: name, type, "This phone", last used; pull to refresh; waits offline);
+   removing a device (every one but this phone, confirmed first).
 4. **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana.
 
 Later (recorded, not scheduled):

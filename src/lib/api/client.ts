@@ -7,6 +7,8 @@ type Schemas = components['schemas'];
 export type DeviceIn = Schemas['DeviceIn'];
 export type LoggedIn = Schemas['LoggedInOut'];
 export type RegistrationRequired = Schemas['RegistrationRequiredOut'];
+/** One of the account's active devices, as GET /auth/devices returns it (`current` = the device asking). */
+export type DeviceOut = Schemas['DeviceOut'];
 /**
  * The 202 of otp/request. `limit` names the window that set `resend_after_seconds` when it's longer than the
  * cooldown (this code used a window's last slot), as in a 429: `ip_hour` / `ip_day` lock every number on this
@@ -107,6 +109,17 @@ export function createAuthApi({ baseUrl, fetch, timeoutMs = 15_000 }: AuthApiOpt
           signal,
         }),
       );
+    },
+
+    /** GET /auth/devices: the account's active devices (only the primary may list them). */
+    async listDevices(accessToken: string): Promise<DeviceOut[]> {
+      const { devices } = await send((signal) =>
+        client.GET('/auth/devices', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal,
+        }),
+      );
+      return devices;
     },
   };
 }

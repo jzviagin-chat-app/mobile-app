@@ -8,9 +8,11 @@ import { getTheme } from '@/ui';
 
 import { HomeScreen } from './HomeScreen';
 
+const openDevices = jest.fn();
+
 function Home() {
   const { auth } = useRootStore();
-  return <HomeScreen auth={auth} />;
+  return <HomeScreen auth={auth} onOpenDevices={openDevices} />;
 }
 
 async function renderHome(language = 'en', scheme: 'light' | 'dark' = 'light') {
@@ -32,12 +34,19 @@ async function renderHome(language = 'en', scheme: 'light' | 'dark' = 'light') {
 
 describe('HomeScreen', () => {
   it.each([
-    ['en', 'Chats', 'Sign out'],
-    ['he', "צ'אטים", 'יציאה'],
-  ])('renders in %s', async (language, title, signOut) => {
+    ['en', 'Chats', 'Devices', 'Sign out'],
+    ['he', "צ'אטים", 'מכשירים', 'יציאה'],
+  ])('renders in %s', async (language, title, devices, signOut) => {
     await renderHome(language);
     expect(await screen.findByRole('header', { name: title })).toBeOnTheScreen();
+    expect(screen.getByText(devices)).toBeOnTheScreen();
     expect(screen.getByText(signOut)).toBeOnTheScreen();
+  });
+
+  it('opens the devices list', async () => {
+    await renderHome();
+    await fireEvent.press(await screen.findByTestId('open-devices'));
+    expect(openDevices).toHaveBeenCalledTimes(1);
   });
 
   it.each(['light', 'dark'] as const)('uses the %s palette', async (scheme) => {

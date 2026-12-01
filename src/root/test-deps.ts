@@ -40,6 +40,7 @@ export function fakeApi(): { [K in keyof AuthApi]: jest.Mock } {
     register: unexpected('register'),
     refreshTokens: unexpected('refreshTokens'),
     logout: jest.fn(() => Promise.resolve()),
+    listDevices: unexpected('listDevices'),
   };
 }
 
