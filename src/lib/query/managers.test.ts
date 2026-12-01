@@ -2,7 +2,7 @@ import { focusManager, onlineManager, QueryClient } from '@tanstack/query-core';
 import { autorun } from 'mobx';
 
 import { fakeSource } from './fake-source';
-import { connectQueryManagers, isOnline } from './managers';
+import { connectQueryManagers } from './managers';
 import { MobxQuery } from './mobx-query';
 
 async function until(check: () => boolean): Promise<void> {
@@ -66,18 +66,5 @@ describe('connectQueryManagers', () => {
     queryClient.unmount();
     expect(appActive.listeners.size).toBe(0);
     expect(online.listeners.size).toBe(0);
-  });
-});
-
-describe('isOnline', () => {
-  it.each([
-    [{ type: 'WIFI', isConnected: true }, true],
-    [{ type: 'CELLULAR', isConnected: true }, true],
-    [{ type: 'NONE', isConnected: false }, false],
-    [{ type: 'UNKNOWN', isConnected: false }, true], // unknown: don't block
-    [{ isConnected: false }, false],
-    [{}, true],
-  ] as const)('%j → %s', (state, expected) => {
-    expect(isOnline(state as Parameters<typeof isOnline>[0])).toBe(expected);
   });
 });

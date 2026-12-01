@@ -1,5 +1,4 @@
 import { focusManager, onlineManager } from '@tanstack/query-core';
-import type { NetworkState } from 'expo-network';
 
 /** Something that reports a value whenever it changes; returns the unsubscribe. */
 export type Source<T> = { subscribe(listener: (value: T) => void): () => void };
@@ -26,14 +25,4 @@ export type QueryManagerSources = {
 export function connectQueryManagers({ appActive, online }: QueryManagerSources): void {
   focusManager.setEventListener((setFocused) => appActive.subscribe(setFocused));
   onlineManager.setEventListener((setOnline) => online.subscribe(setOnline));
-}
-
-/**
- * Offline only when the phone says there's no network. An unknown type counts as online: a request then
- * just fails with "No connection" if there is none, instead of waiting forever for a network that is there.
- * (`isConnected` is about the phone's network, not whether our server answers.)
- */
-export function isOnline(state: NetworkState): boolean {
-  if (state.type === undefined) return state.isConnected !== false;
-  return state.type !== 'NONE';
 }

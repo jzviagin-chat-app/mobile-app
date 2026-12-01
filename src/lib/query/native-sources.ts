@@ -2,7 +2,8 @@
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { AppState } from 'react-native';
 
-import { isOnline, type QueryManagerSources } from './managers';
+import type { QueryManagerSources } from './managers';
+import { isOnline } from './network-state';
 
 export function nativeQueryManagerSources(): QueryManagerSources {
   return {
