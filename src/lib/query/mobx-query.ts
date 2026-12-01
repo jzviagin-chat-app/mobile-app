@@ -10,11 +10,24 @@ import {
   action,
   computed,
   makeObservable,
+  observable,
   observableRef,
   onBecomeObserved,
   onBecomeUnobserved,
   reaction,
 } from 'mobx';
+
+/**
+ * What the query is doing right now (exactly one). It says nothing about the data: a list stays in `data`
+ * through every status, and the screen decides what to show with both.
+ * - `loading`: a fetch nobody asked for is running (first load, back in the foreground, network back), or
+ *   none has started yet;
+ * - `refreshing`: a fetch asked for with `refetch()` is running (pull to refresh, "Try again");
+ * - `waiting`: a fetch is due, but the phone is offline (no request until it's back);
+ * - `error`: the last fetch failed (`error` says why), nothing running;
+ * - `ready`: the last fetch succeeded, nothing running.
+ */
+export type QueryStatus = 'loading' | 'refreshing' | 'waiting' | 'error' | 'ready';
 
 export type MobxQueryOptions<TData, TKey extends QueryKey> = QueryObserverOptions<
   TData,
@@ -32,14 +45,17 @@ export type MobxQueryOptions<TData, TKey extends QueryKey> = QueryObserverOption
  *   the data cached for `gcTime`).
  * - `options` is a function and may read observables (an id): when they change, the query switches key.
  *   TanStack then serves the cache or fetches, and only results for the current key arrive.
- * - The getters are computed: a reader of `data` re-renders only when the data changes, not when a
- *   background refetch starts and ends (TanStack keeps the same data object for an identical answer).
+ * - `data` (what it has) and `status` (what it's doing) are separate: the screen decides what to show with
+ *   both. A reader of `data` re-renders only when the data changes, not when a background refetch starts
+ *   and ends (TanStack keeps the same data object for an identical answer).
  *
  * Read it inside `observer` components or reactions. Read anywhere else (an action, a test without a
  * reaction) it subscribes to nothing and returns the last result it saw.
  */
 export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
   result: QueryObserverResult<TData, Error>;
+  /** A `refetch()` is running. */
+  private refreshing = false;
 
   private readonly observer: QueryObserver<TData, Error, TData, TData, TKey>;
   private readonly options: () => MobxQueryOptions<TData, TKey>;
@@ -49,19 +65,20 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
     this.options = options;
     this.observer = new QueryObserver(queryClient, options());
     this.result = this.observer.getCurrentResult();
-    makeObservable<this, 'setResult'>(this, {
+    makeObservable<this, 'setResult' | 'refreshing' | 'setRefreshing'>(this, {
       result: observableRef,
+      refreshing: observable,
       data: computed,
       error: computed,
-      isPending: computed,
-      isPaused: computed,
+      status: computed,
       setResult: action,
+      setRefreshing: action,
     });
     onBecomeObserved(this, 'result', () => this.start());
     onBecomeUnobserved(this, 'result', () => this.stop());
   }
 
-  /** The data of the last successful fetch (kept during a refetch and after a failed one). */
+  /** The data of the last successful fetch: kept during a refetch and after a failed one, whatever `status` says. */
   get data(): TData | undefined {
     return this.result.data;
   }
@@ -71,19 +88,34 @@ export class MobxQuery<TData, TKey extends QueryKey = QueryKey> {
     return this.result.error;
   }
 
-  /** No data yet (the first fetch is running, paused or failed). */
-  get isPending(): boolean {
-    return this.result.isPending;
+  /** What the query is doing now (see QueryStatus). */
+  get status(): QueryStatus {
+    const { fetchStatus, status } = this.result;
+    if (fetchStatus === 'paused') return 'waiting';
+    if (fetchStatus === 'fetching') return this.refreshing ? 'refreshing' : 'loading';
+    if (status === 'error') return 'error';
+    if (status === 'success') return 'ready';
+    return 'loading'; // nothing fetched yet
   }
 
-  /** Waiting for the network: the phone is offline (TanStack's onlineManager), no request is sent. */
-  get isPaused(): boolean {
-    return this.result.fetchStatus === 'paused';
-  }
-
-  /** Fetch again now (e.g. pull to refresh). Errors end up in `error`, never thrown. */
+  /**
+   * Fetch again now, asked for by the user (pull to refresh, "Try again"): `status` is `refreshing` until it
+   * ends. Errors end up in `error`, never thrown. Offline it waits for the network (`status` is `waiting`).
+   */
   async refetch(): Promise<void> {
+    this.setRefreshing(true);
     await this.observer.refetch();
+    this.setRefreshing(false);
+  }
+
+  /**
+   * Also takes the latest result: when a refetch ends, its result may still be on its way (handed over on
+   * the next tick), and without it `status` would read `loading` for a moment between `refreshing` and
+   * `ready`.
+   */
+  private setRefreshing(refreshing: boolean): void {
+    this.refreshing = refreshing;
+    this.result = this.observer.getCurrentResult();
   }
 
   private setResult(result: QueryObserverResult<TData, Error>): void {

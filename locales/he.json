@@ -66,6 +66,28 @@
   "home": {
     "title": "צ'אטים",
     "signedIn": "התחברת בהצלחה.",
-    "signOut": "יציאה"
+    "signOut": "יציאה",
+    "devices": "מכשירים"
+  },
+  "devices": {
+    "title": "מכשירים",
+    "thisPhone": "הטלפון הזה",
+    "unnamed": "מכשיר {{platform}}",
+    "platform": {
+      "android": "Android",
+      "ios": "iOS",
+      "other": "אחר"
+    },
+    "lastUsed": {
+      "today": "שימוש אחרון היום {{time}}",
+      "yesterday": "שימוש אחרון אתמול {{time}}",
+      "date": "שימוש אחרון {{date}}, {{time}}"
+    },
+    "waiting": "ממתין לחיבור…",
+    "retry": "לנסות שוב",
+    "errors": {
+      "no_connection": "אין חיבור. כדאי לבדוק את האינטרנט ולנסות שוב.",
+      "server_error": "משהו השתבש. כדאי לנסות שוב."
+    }
   }
 }

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/query-core';
 import type { i18n } from 'i18next';
+import { reaction } from 'mobx';
 
 import {
   AuthStore,
@@ -7,6 +8,7 @@ import {
   type LoginProgressStorage,
   type SendBlocksStorage,
 } from '@/features/auth';
+import { DevicesStore } from '@/features/devices';
 import { createAuthorized, type AuthApi, type Authorized } from '@/lib/api';
 import type { Clock } from '@/lib/clock';
 import type { DeviceInfo } from '@/lib/device';
@@ -41,10 +43,12 @@ export class RootStore {
   readonly queryClient: QueryClient;
   readonly auth: AuthStore;
   readonly login: LoginFlowStore;
+  readonly devices: DevicesStore;
   /** Runs a logged-in call with a fresh access token (refresh, one retry on 401); for the stores that need it. */
   readonly authorized: Authorized;
 
   private readonly deps: RootStoreDeps;
+  private readonly stopClearingOnSignOut: () => void;
 
   constructor(deps: RootStoreDeps) {
     this.deps = deps;
@@ -71,6 +75,17 @@ export class RootStore {
       renewAfterRejection: (rejected) => this.auth.renewAfterRejection(rejected),
       onBlocked: (error) => void this.auth.endSession('account_blocked', 'request', error),
     });
+    this.devices = new DevicesStore({
+      queryClient: this.queryClient,
+      fetchDevices: () => this.authorized((token) => deps.api.listDevices(token)),
+    });
+    // Signed out (by the user or the server): drop every cached answer, so the next account never sees them.
+    this.stopClearingOnSignOut = reaction(
+      () => this.auth.isSignedIn,
+      (signedIn) => {
+        if (!signedIn) this.queryClient.clear();
+      },
+    );
   }
 
   /**
@@ -89,6 +104,7 @@ export class RootStore {
   }
 
   dispose(): void {
+    this.stopClearingOnSignOut();
     this.auth.dispose();
     this.login.dispose();
     this.queryClient.unmount();

@@ -4,6 +4,7 @@ export {
   type AuthApiOptions,
   type CodeSent,
   type DeviceIn,
+  type DeviceOut,
   type LoggedIn,
   type RegistrationRequired,
 } from './client';

@@ -1,4 +1,6 @@
 import { onlineManager } from '@tanstack/query-core';
+import { waitFor } from '@testing-library/react-native';
+import { autorun } from 'mobx';
 
 import { ApiError, SignedOutError } from '@/lib/api';
 import { shouldRetry } from '@/lib/query';
@@ -122,6 +124,40 @@ describe('RootStore', () => {
   it('retries only what may work a moment later', () => {
     const root = new RootStore(testDeps());
     expect(root.queryClient.getDefaultOptions().queries?.retry).toBe(shouldRetry);
+    root.dispose();
+  });
+
+  it('the devices store fetches through the session (the saved access token)', async () => {
+    const deps = testDeps({
+      tokenStorage: memoryItem({
+        access: 'a',
+        refresh: 'r',
+        accessExpiresAt: Date.now() + 600_000,
+      }),
+    });
+    deps.fakeApi.listDevices.mockResolvedValue([]);
+    const root = new RootStore(deps);
+    await root.restore();
+    const stop = autorun(() => root.devices.status);
+    await waitFor(() => expect(root.devices.status).toBe('ready'));
+    expect(deps.fakeApi.listDevices).toHaveBeenCalledWith('a');
+    stop();
+    root.dispose();
+  });
+
+  it('signing out clears the server-data cache (the next account sees none of it)', async () => {
+    const deps = testDeps({
+      tokenStorage: memoryItem({
+        access: 'a',
+        refresh: 'r',
+        accessExpiresAt: Date.now() + 600_000,
+      }),
+    });
+    const root = new RootStore(deps);
+    await root.restore();
+    root.queryClient.setQueryData(['devices'], [{ id: 'x' }]);
+    await root.auth.signOut();
+    expect(root.queryClient.getQueryData(['devices'])).toBeUndefined();
     root.dispose();
   });
 

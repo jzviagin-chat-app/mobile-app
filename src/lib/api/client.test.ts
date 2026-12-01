@@ -105,6 +105,25 @@ describe('createAuthApi', () => {
     });
   });
 
+  it('listDevices sends the access token and returns the devices', async () => {
+    const phone = {
+      id: '0190f1a2-0000-7000-8000-000000000001',
+      platform: 'android',
+      name: 'Galaxy S22',
+      role: 'primary',
+      created_at: '2026-11-03T10:00:00Z',
+      last_seen_at: '2026-12-01T12:03:00Z',
+      current: true,
+    };
+    const { fetch, requests } = fakeFetch(() => json(200, { devices: [phone] }));
+    await expect(api(fetch).listDevices('access-1')).resolves.toEqual([phone]);
+    expect(requests[0]).toMatchObject({
+      url: 'https://auth.test/auth/devices',
+      method: 'GET',
+      auth: 'Bearer access-1',
+    });
+  });
+
   it('turns an error body into ApiError with its code', async () => {
     const { fetch } = fakeFetch(() =>
       json(400, { error: 'invalid_code', message: 'Wrong code, 4 tries left' }),

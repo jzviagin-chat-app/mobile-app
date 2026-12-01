@@ -17,7 +17,7 @@ export type QueryManagerSources = {
  * - Back in the foreground → stale queries that a screen is reading refetch. Only those: the session itself
  *   still sends nothing on foreground (owner, 2026-11-23); such a refetch gets its token through
  *   `authorized` like any call.
- * - Offline → queries pause (no request, no error; `MobxQuery.isPaused`) and run when the network returns.
+ * - Offline → queries pause (no request, no error; `MobxQuery.status` is `waiting`) and run when the network returns.
  *
  * The managers are TanStack's own module-wide singletons: they listen while a QueryClient is mounted, and
  * `queryClient.unmount()` unsubscribes the sources.

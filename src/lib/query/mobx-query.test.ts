@@ -52,7 +52,7 @@ describe('MobxQuery', () => {
     await until(() => query.data !== undefined);
     expect(queryFn).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([undefined, ['phone']]);
-    expect(query.isPending).toBe(false);
+    expect(query.status).toBe('ready');
     stop();
   });
 
@@ -162,14 +162,97 @@ describe('MobxQuery', () => {
     onlineManager.setOnline(false);
     const queryFn = jest.fn(async () => ['phone']);
     const query = devicesQuery(queryFn);
-    const stop = autorun(() => query.isPaused);
-    await until(() => query.isPaused);
+    const stop = autorun(() => query.status);
+    await until(() => query.status === 'waiting');
     expect(queryFn).not.toHaveBeenCalled();
 
     onlineManager.setOnline(true);
     await until(() => query.data !== undefined);
-    expect(query.isPaused).toBe(false);
+    expect(query.status).toBe('ready');
     expect(queryFn).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  describe('status: what it is doing, apart from the data', () => {
+    /** Records every status a reader sees, with whether data was there. */
+    function watch(query: ReturnType<typeof devicesQuery>) {
+      const seen: string[] = [];
+      const stop = autorun(() => seen.push(`${query.status}${query.data ? '+data' : ''}`));
+      return { seen, stop };
+    }
+
+    it('first load: loading, then ready', async () => {
+      const query = devicesQuery(async () => ['phone']);
+      const { seen, stop } = watch(query);
+      await until(() => query.status === 'ready');
+      expect(seen).toEqual(['loading', 'ready+data']);
+      stop();
+    });
+
+    it('refetch(): refreshing with the data kept, then ready', async () => {
+      let resolve: (value: string[]) => void = () => {};
+      const queryFn = jest
+        .fn<Promise<string[]>, []>()
+        .mockResolvedValueOnce(['phone'])
+        .mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      const query = devicesQuery(queryFn);
+      const { seen, stop } = watch(query);
+      await until(() => query.status === 'ready');
+      const refetching = query.refetch();
+      await until(() => query.status === 'refreshing');
+      expect(query.data).toEqual(['phone']);
+      resolve(['phone', 'tablet']);
+      await refetching;
+      await until(() => query.data?.length === 2);
+      expect(seen).toEqual(['loading', 'ready+data', 'refreshing+data', 'ready+data']);
+      stop();
+    });
+
+    it('a refetch nobody asked for (back in the foreground) is loading, with the data kept', async () => {
+      let resolve: (value: string[]) => void = () => {};
+      const queryFn = jest
+        .fn<Promise<string[]>, []>()
+        .mockResolvedValueOnce(['phone'])
+        .mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      const query = devicesQuery(queryFn);
+      const { seen, stop } = watch(query);
+      await until(() => query.status === 'ready');
+      void queryClient.refetchQueries({ queryKey: ['devices'] });
+      await until(() => query.status === 'loading');
+      resolve(['phone']);
+      await until(() => query.status === 'ready');
+      expect(seen).toEqual(['loading', 'ready+data', 'loading+data', 'ready+data']);
+      stop();
+    });
+
+    it('a failed refetch: error, the data kept', async () => {
+      const queryFn = jest
+        .fn<Promise<string[]>, []>()
+        .mockResolvedValueOnce(['phone'])
+        .mockRejectedValueOnce(new Error('timeout'));
+      const query = devicesQuery(queryFn);
+      const { stop } = watch(query);
+      await until(() => query.status === 'ready');
+      await query.refetch();
+      await until(() => query.status === 'error');
+      expect(query.data).toEqual(['phone']);
+      expect(query.error?.message).toBe('timeout');
+      stop();
+    });
+
+    it('refetch() offline: waiting, not refreshing; back online: refreshing, then ready', async () => {
+      const query = devicesQuery(async () => ['phone']);
+      const { seen, stop } = watch(query);
+      await until(() => query.status === 'ready');
+      onlineManager.setOnline(false);
+      const refetching = query.refetch();
+      await until(() => query.status === 'waiting');
+      onlineManager.setOnline(true);
+      await refetching;
+      await until(() => query.status === 'ready');
+      expect(seen).toContain('waiting+data');
+      expect(seen.at(-1)).toBe('ready+data');
+      stop();
+    });
   });
 });
