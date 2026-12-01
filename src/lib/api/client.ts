@@ -121,6 +121,17 @@ export function createAuthApi({ baseUrl, fetch, timeoutMs = 15_000 }: AuthApiOpt
       );
       return devices;
     },
+
+    /** DELETE /auth/devices/{id}: signs one of the account's other devices out (only the primary may). */
+    async removeDevice(accessToken: string, deviceId: string): Promise<void> {
+      await send((signal) =>
+        client.DELETE('/auth/devices/{device_id}', {
+          params: { path: { device_id: deviceId } },
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal,
+        }),
+      );
+    },
   };
 }
 

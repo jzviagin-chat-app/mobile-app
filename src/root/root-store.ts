@@ -78,6 +78,7 @@ export class RootStore {
     this.devices = new DevicesStore({
       queryClient: this.queryClient,
       fetchDevices: () => this.authorized((token) => deps.api.listDevices(token)),
+      removeDevice: (id) => this.authorized((token) => deps.api.removeDevice(token, id)),
     });
     // Signed out (by the user or the server): drop every cached answer, so the next account never sees them.
     this.stopClearingOnSignOut = reaction(

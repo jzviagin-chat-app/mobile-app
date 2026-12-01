@@ -88,6 +88,10 @@
     "errors": {
       "no_connection": "No connection. Check your internet and try again.",
       "server_error": "Something went wrong. Try again."
-    }
+    },
+    "remove": "Remove",
+    "confirmTitle": "Remove {{name}}?",
+    "confirmMessage": "It will be signed out.",
+    "cancel": "Cancel"
   }
 }
