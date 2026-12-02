@@ -89,11 +89,12 @@ const DevicesBody = observer(function DevicesBody({ devices }: { devices: Device
         testID="devices-list"
         data={devices.list}
         keyExtractor={(device) => device.id}
+        extraData={devices.removing} // rows redraw only when the data or this changes
         renderItem={({ item }) => (
           <DeviceRow
             device={item}
             now={now}
-            removing={devices.removingId === item.id}
+            removing={devices.removing.includes(item.id)}
             onRemove={() => confirmRemove(item)}
           />
         )}

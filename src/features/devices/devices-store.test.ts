@@ -133,9 +133,9 @@ describe('DevicesStore', () => {
     const store = shown(fetchDevices, removeDevice);
     await until(() => store.list.length === 2);
     const removing = store.remove('tab');
-    expect(store.removingId).toBe('tab');
+    expect(store.removing).toEqual(['tab']);
     await expect(removing).resolves.toEqual({ ok: true });
-    expect(store.removingId).toBeNull();
+    expect(store.removing).toEqual([]);
     expect(removeDevice).toHaveBeenCalledWith('tab');
     await until(() => store.list.length === 1);
   });
@@ -154,7 +154,28 @@ describe('DevicesStore', () => {
     );
     await until(() => store.status === 'ready');
     await expect(store.remove('tab')).resolves.toEqual({ ok: false, error: expected });
-    expect(store.removingId).toBeNull();
+    expect(store.removing).toEqual([]);
     await until(() => fetchDevices.mock.calls.length === 2);
+  });
+
+  it('several removes at once: each one is "removing" until its own answer', async () => {
+    const answers: Record<string, () => void> = {};
+    const removeDevice = jest.fn(
+      (id: string) => new Promise<void>((resolve) => (answers[id] = resolve)),
+    );
+    const store = shown(
+      jest.fn(async () => [device('me', true, null)]),
+      removeDevice,
+    );
+    await until(() => store.status === 'ready');
+    const a = store.remove('a');
+    const b = store.remove('b');
+    expect(store.removing).toEqual(['a', 'b']);
+    answers.a?.();
+    await a;
+    expect(store.removing).toEqual(['b']);
+    answers.b?.();
+    await b;
+    expect(store.removing).toEqual([]);
   });
 });

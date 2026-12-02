@@ -26,8 +26,8 @@ export type RemoveResult = { ok: true } | { ok: false; error: DevicesError };
  * What the query is doing (`status`) and what it has (`list`, `loaded`) are separate: the screen combines them.
  */
 export class DevicesStore {
-  /** The device being removed (its button shows a spinner). */
-  removingId: string | null = null;
+  /** The devices being removed (their buttons show a spinner). A new array on every change. */
+  removing: string[] = [];
 
   private readonly deps: DevicesStoreDeps;
   private readonly query: MobxQuery<DeviceOut[], typeof devicesQueryKey>;
@@ -72,14 +72,14 @@ export class DevicesStore {
 
   /** Signs another device out (asked for after a confirmation), then reloads the list. */
   remove = flow(function* (this: DevicesStore, id: string) {
-    this.removingId = id;
+    this.removing = [...this.removing, id];
     try {
       yield this.deps.removeDevice(id);
       return { ok: true } as RemoveResult;
     } catch (error) {
       return { ok: false, error: toDevicesError(error) ?? 'server_error' } as RemoveResult;
     } finally {
-      this.removingId = null;
+      this.removing = this.removing.filter((removing) => removing !== id);
       void this.deps.queryClient.invalidateQueries({ queryKey: devicesQueryKey });
     }
   });
