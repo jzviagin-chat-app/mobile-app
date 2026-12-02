@@ -50,6 +50,17 @@ CI (job `check`) runs the same plus `npm run doctor` and `npx expo export --plat
 when dependencies, `app.config.ts` or imports change. Run `git status` first: no `.env*.local`, `ios/`,
 `android/`, `dist/` or signing files.
 
+## End-to-end tests
+None yet (automated UI tests with Maestro are planned: README §12 "Later"). Until then the e2e check is by
+hand: the app on a phone or emulator against the local auth-service (README §3):
+```bash
+# (Mac) auth-service, in its own checkout: fake SMS, codes appear in its log
+cd ~/code/auth-service && docker compose up -d && uv run alembic upgrade head
+ENVIRONMENT=dev uv run uvicorn auth_service.main:app --reload
+# (Mac) this repo, phone on USB: adb reverse + build + Metro
+cd "$(git rev-parse --show-toplevel)" && npm run android
+```
+
 ## Keeping the design current
 If a change affects a service, a contract (endpoints, tokens, error codes, WebSocket messages), the infra or a
 decision in PLAN.md, run `/sync-design`: it writes a handoff file for the owner's chat-infra session.
