@@ -124,6 +124,16 @@ describe('createAuthApi', () => {
     });
   });
 
+  it('removeDevice deletes the device with the access token', async () => {
+    const { fetch, requests } = fakeFetch(() => new Response(null, { status: 204 }));
+    await api(fetch).removeDevice('access-1', 'tablet-1');
+    expect(requests[0]).toMatchObject({
+      url: 'https://auth.test/auth/devices/tablet-1',
+      method: 'DELETE',
+      auth: 'Bearer access-1',
+    });
+  });
+
   it('turns an error body into ApiError with its code', async () => {
     const { fetch } = fakeFetch(() =>
       json(400, { error: 'invalid_code', message: 'Wrong code, 4 tries left' }),

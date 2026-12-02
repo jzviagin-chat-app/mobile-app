@@ -7,11 +7,10 @@ GitHub org `jzviagin-chat-app`; the system design (services, contracts, phases) 
 **This is the real app, not a throwaway demo.** It starts with only the login flow, but its structure is the
 foundation for everything that comes later (chats over WebSocket, local message store, media, push, E2E).
 
-> **Status: login done (phase 8 step 2 ✅); step 3 (the session) in progress: token refresh, the query
-> layer and the devices list built.** Sign in
-> by SMS code (phone → code → display name for a new number), stay signed in across restarts, see the
-> account's devices, sign out. Hebrew or English, light or dark, following the phone. Next: removing a device
-> (step 3, part 2).
+> **Status: the session done (phase 8 step 3 ✅).** Sign in by SMS code (phone → code → display name for a
+> new number), stay signed in across restarts (the token refreshed when a request needs it), see the
+> account's devices and remove the others, sign out. Hebrew or English, light or dark, following the phone.
+> Next: the end-to-end trace (step 4).
 
 ---
 
@@ -491,12 +490,13 @@ Each step is agreed with the owner, built on a branch and merged before the next
 2. ✅ **Login**: phone → SMS code (`otp/request`, `otp/verify`) → display name for a new number (`register`) →
    tokens in secure storage; **sign-out** (moved here from step 3, to test the login repeatedly). API client
    + generated types, country picker, login progress that survives a restart.
-3. **Session**: 🔨 part 1 ✅ refresh (§7: before a request + on 401, one at a time), sign-out on
+3. ✅ **Session**: part 1 ✅ refresh (§7: before a request + on 401, one at a time), sign-out on
    `invalid_refresh_token` with a notice, sign-out refreshing an expired token before logout. Part 2, three
    PRs: ✅ the query layer (`MobxQuery`, the QueryClient's retry rule, `focusManager` ← `AppState`,
    `onlineManager` ← `expo-network`); ✅ the devices list (a "Devices" button on the home screen for now,
    later Settings → Linked devices: name, type, "This phone", last used; pull to refresh; waits offline);
-   removing a device (every one but this phone, confirmed first).
+   ✅ removing a device (every one but this phone, confirmed first; `DELETE /auth/devices/{id}`, then the
+   list reloads).
 4. **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana.
 
 Later (recorded, not scheduled):

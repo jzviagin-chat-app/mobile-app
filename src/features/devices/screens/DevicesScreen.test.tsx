@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/query-core';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { observer } from 'mobx-react-lite';
 import * as ReactNative from 'react-native';
 
@@ -140,5 +140,50 @@ describe('DevicesScreen', () => {
     });
     expect(await screen.findByText(waiting)).toBeOnTheScreen();
     expect(deps.fakeApi.listDevices).not.toHaveBeenCalled();
+  });
+
+  it('only the other devices have "Remove"', async () => {
+    await renderDevices({ answer: (api) => api.listDevices.mockResolvedValue([phone, tablet]) });
+    expect(await screen.findByTestId('remove-tablet')).toBeOnTheScreen();
+    expect(screen.queryByTestId('remove-phone')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Remove iOS device?', 'It will be signed out.', 'Remove'],
+    ['he', 'להסיר את מכשיר iOS?', 'המכשיר יוצא מהחשבון.', 'הסרה'],
+  ])(
+    'asks first (%s); "Remove" signs the device out and reloads',
+    async (language, title, message, remove) => {
+      const alert = jest.spyOn(ReactNative.Alert, 'alert').mockImplementation(() => {});
+      const { deps } = await renderDevices({
+        language,
+        answer: (api) => {
+          api.listDevices.mockResolvedValueOnce([phone, tablet]).mockResolvedValueOnce([phone]);
+          api.removeDevice.mockResolvedValue(undefined);
+        },
+      });
+      await fireEvent.press(await screen.findByTestId('remove-tablet'));
+      expect(deps.fakeApi.removeDevice).not.toHaveBeenCalled(); // not before the confirmation
+      const [shownTitle, shownMessage, buttons] = alert.mock.calls[0] ?? [];
+      expect([shownTitle, shownMessage]).toEqual([title, message]);
+      const confirm = buttons?.find((button) => button.text === remove);
+      await act(async () => confirm?.onPress?.());
+      expect(deps.fakeApi.removeDevice).toHaveBeenCalledWith('a', 'tablet');
+      await waitFor(() => expect(screen.queryByTestId('device-tablet')).toBeNull());
+    },
+  );
+
+  it('a failed remove says why', async () => {
+    const alert = jest.spyOn(ReactNative.Alert, 'alert').mockImplementation(() => {});
+    await renderDevices({
+      answer: (api) => {
+        api.listDevices.mockResolvedValue([phone, tablet]);
+        api.removeDevice.mockRejectedValue(new ApiError(404, 'not_found'));
+      },
+    });
+    await fireEvent.press(await screen.findByTestId('remove-tablet'));
+    const buttons = alert.mock.calls[0]?.[2];
+    await act(async () => buttons?.find((button) => button.style === 'destructive')?.onPress?.());
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith('Something went wrong. Try again.'));
   });
 });

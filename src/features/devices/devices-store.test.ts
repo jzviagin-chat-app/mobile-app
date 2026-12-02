@@ -40,8 +40,11 @@ afterEach(() => {
 });
 
 /** A store with a screen reading it (autorun stands in for the observer component). */
-function shown(fetchDevices: jest.Mock<Promise<DeviceOut[]>, []>) {
-  const store = new DevicesStore({ queryClient, fetchDevices });
+function shown(
+  fetchDevices: jest.Mock<Promise<DeviceOut[]>, []>,
+  removeDevice = jest.fn(async (_id: string) => {}),
+) {
+  const store = new DevicesStore({ queryClient, fetchDevices, removeDevice });
   stopReading = autorun(() => {
     void store.status;
     void store.list;
@@ -52,7 +55,7 @@ function shown(fetchDevices: jest.Mock<Promise<DeviceOut[]>, []>) {
 describe('DevicesStore', () => {
   it('fetches only when shown', async () => {
     const fetchDevices = jest.fn(async () => []);
-    new DevicesStore({ queryClient, fetchDevices });
+    new DevicesStore({ queryClient, fetchDevices, removeDevice: jest.fn() });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetchDevices).not.toHaveBeenCalled();
   });
@@ -119,5 +122,60 @@ describe('DevicesStore', () => {
     expect(fetchDevices).not.toHaveBeenCalled();
     onlineManager.setOnline(true);
     await until(() => store.status === 'ready');
+  });
+
+  it('remove: signs the device out, then reloads the list', async () => {
+    const fetchDevices = jest
+      .fn<Promise<DeviceOut[]>, []>()
+      .mockResolvedValueOnce([device('me', true, null), device('tab', false, null)])
+      .mockResolvedValueOnce([device('me', true, null)]);
+    const removeDevice = jest.fn(async (_id: string) => {});
+    const store = shown(fetchDevices, removeDevice);
+    await until(() => store.list.length === 2);
+    const removing = store.remove('tab');
+    expect(store.removing).toEqual(['tab']);
+    await expect(removing).resolves.toEqual({ ok: true });
+    expect(store.removing).toEqual([]);
+    expect(removeDevice).toHaveBeenCalledWith('tab');
+    await until(() => store.list.length === 1);
+  });
+
+  it.each([
+    ['no answer', new NetworkError('offline'), 'no_connection'],
+    ['a refusal', new ApiError(403, 'action_not_allowed'), 'server_error'],
+  ])('remove fails (%s): the error, the list reloaded', async (_name, error, expected) => {
+    const fetchDevices = jest.fn(async () => [
+      device('me', true, null),
+      device('tab', false, null),
+    ]);
+    const store = shown(
+      fetchDevices,
+      jest.fn((_id: string) => Promise.reject(error)),
+    );
+    await until(() => store.status === 'ready');
+    await expect(store.remove('tab')).resolves.toEqual({ ok: false, error: expected });
+    expect(store.removing).toEqual([]);
+    await until(() => fetchDevices.mock.calls.length === 2);
+  });
+
+  it('several removes at once: each one is "removing" until its own answer', async () => {
+    const answers: Record<string, () => void> = {};
+    const removeDevice = jest.fn(
+      (id: string) => new Promise<void>((resolve) => (answers[id] = resolve)),
+    );
+    const store = shown(
+      jest.fn(async () => [device('me', true, null)]),
+      removeDevice,
+    );
+    await until(() => store.status === 'ready');
+    const a = store.remove('a');
+    const b = store.remove('b');
+    expect(store.removing).toEqual(['a', 'b']);
+    answers.a?.();
+    await a;
+    expect(store.removing).toEqual(['b']);
+    answers.b?.();
+    await b;
+    expect(store.removing).toEqual([]);
   });
 });

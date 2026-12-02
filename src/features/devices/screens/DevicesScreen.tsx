@@ -1,7 +1,8 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Button, Screen, Text, useTheme } from '@/ui';
 
@@ -38,6 +39,22 @@ const DevicesBody = observer(function DevicesBody({ devices }: { devices: Device
   const waiting = devices.status === 'waiting';
   const error = devices.status === 'error' ? devices.error : null;
 
+  async function remove(device: Device) {
+    const result = await devices.remove(device.id);
+    if (!result.ok) Alert.alert(t(`devices.errors.${result.error}`));
+  }
+
+  function confirmRemove(device: Device) {
+    Alert.alert(
+      t('devices.confirmTitle', { name: deviceName(device, t) }),
+      t('devices.confirmMessage'),
+      [
+        { text: t('devices.cancel'), style: 'cancel' },
+        { text: t('devices.remove'), style: 'destructive', onPress: () => void remove(device) },
+      ],
+    );
+  }
+
   if (!devices.loaded) {
     if (waiting) return <Text muted>{t('devices.waiting')}</Text>;
     if (error) {
@@ -72,7 +89,15 @@ const DevicesBody = observer(function DevicesBody({ devices }: { devices: Device
         testID="devices-list"
         data={devices.list}
         keyExtractor={(device) => device.id}
-        renderItem={({ item }) => <DeviceRow device={item} now={now} />}
+        extraData={devices.removing} // rows redraw only when the data or this changes
+        renderItem={({ item }) => (
+          <DeviceRow
+            device={item}
+            now={now}
+            removing={devices.removing.includes(item.id)}
+            onRemove={() => confirmRemove(item)}
+          />
+        )}
         contentContainerStyle={{ gap: theme.spacing.sm }}
         refreshControl={
           <RefreshControl
@@ -88,11 +113,19 @@ const DevicesBody = observer(function DevicesBody({ devices }: { devices: Device
   );
 });
 
-function DeviceRow({ device, now }: { device: Device; now: number }) {
+/** The device's name, or "Android device" / "iOS device" when it has none. */
+function deviceName(device: Device, t: TFunction): string {
+  return (
+    device.name ?? t('devices.unnamed', { platform: t(`devices.platform.${device.platform}`) })
+  );
+}
+
+type RowProps = { device: Device; now: number; removing: boolean; onRemove: () => void };
+
+function DeviceRow({ device, now, removing, onRemove }: RowProps) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const platform = t(`devices.platform.${device.platform}`);
-  const details = [platform];
+  const details = [t(`devices.platform.${device.platform}`)];
   if (device.lastUsedAt !== null) {
     const lastUsed = describeLastUsed(device.lastUsedAt, now, i18n.language);
     details.push(
@@ -116,7 +149,7 @@ function DeviceRow({ device, now }: { device: Device; now: number }) {
     >
       <View style={[styles.line, { gap: theme.spacing.sm }]}>
         <Text style={styles.name} numberOfLines={1}>
-          {device.name ?? t('devices.unnamed', { platform })}
+          {deviceName(device, t)}
         </Text>
         {device.isCurrent ? (
           <Text variant="caption" style={{ color: theme.colors.primary }}>
@@ -127,6 +160,15 @@ function DeviceRow({ device, now }: { device: Device; now: number }) {
       <Text variant="caption" muted>
         {details.join(' · ')}
       </Text>
+      {device.isCurrent ? null : (
+        <Button
+          testID={`remove-${device.id}`}
+          variant="secondary"
+          title={t('devices.remove')}
+          loading={removing}
+          onPress={onRemove}
+        />
+      )}
     </View>
   );
 }
