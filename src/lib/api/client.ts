@@ -17,7 +17,7 @@ export type DeviceOut = Schemas['DeviceOut'];
 export type CodeSent = Omit<Schemas['OtpRequestOut'], 'limit'> & { limit?: RateLimit };
 
 export type AuthApiOptions = {
-  /** e.g. https://jzviagin-chat-app.129-159-150-34.sslip.io (no trailing slash). */
+  /** e.g. https://jzviagin-chat-app.158-178-250-154.sslip.io (no trailing slash). */
   baseUrl: string;
   /** Injected in tests. */
   fetch?: typeof globalThis.fetch;

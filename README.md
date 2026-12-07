@@ -427,7 +427,7 @@ all six at once and backspace just works (six separate inputs break both). It su
 
 | Setting | Where | Value |
 |---|---|---|
-| `EXPO_PUBLIC_API_URL` | `.env.production` (committed) | `https://jzviagin-chat-app.129-159-150-34.sslip.io` (release builds, `expo export`) |
+| `EXPO_PUBLIC_API_URL` | `.env.production` (committed) | `https://jzviagin-chat-app.158-178-250-154.sslip.io` (release builds, `expo export`) |
 | | `.env.development` (committed) | `http://localhost:8000`: local auth-service, reached from the S22 via `adb reverse tcp:8000 tcp:8000` |
 | | `.env.development.local` (gitignored, optional; see `.env.example`) | Your own override, e.g. the Mac's LAN IP |
 
