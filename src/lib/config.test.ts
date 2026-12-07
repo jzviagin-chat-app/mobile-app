@@ -2,8 +2,8 @@ import { ConfigError, parseConfig } from './config';
 
 describe('parseConfig', () => {
   it('accepts the production URL and strips a trailing slash', () => {
-    expect(parseConfig({ apiUrl: 'https://jzviagin-chat-app.129-159-150-34.sslip.io/' })).toEqual({
-      apiUrl: 'https://jzviagin-chat-app.129-159-150-34.sslip.io',
+    expect(parseConfig({ apiUrl: 'https://jzviagin-chat-app.158-178-250-154.sslip.io/' })).toEqual({
+      apiUrl: 'https://jzviagin-chat-app.158-178-250-154.sslip.io',
     });
   });
 
