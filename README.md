@@ -7,10 +7,11 @@ GitHub org `jzviagin-chat-app`; the system design (services, contracts, phases) 
 **This is the real app, not a throwaway demo.** It starts with only the login flow, but its structure is the
 foundation for everything that comes later (chats over WebSocket, local message store, media, push, E2E).
 
-> **Status: the session done (phase 8 step 3 ✅).** Sign in by SMS code (phone → code → display name for a
-> new number), stay signed in across restarts (the token refreshed when a request needs it), see the
+> **Status: end-to-end trace done (phase 8 step 4 ✅).** Sign in by SMS code (phone → code → display name
+> for a new number), stay signed in across restarts (the token refreshed when a request needs it), see the
 > account's devices and remove the others, sign out. Hebrew or English, light or dark, following the phone.
-> Next: the end-to-end trace (step 4).
+> Every API call carries a `traceparent`, so it can be found in Grafana by its trace id. Next: phase 9 (chat
+> over WebSocket) and the later items (§12).
 
 ---
 
@@ -287,7 +288,8 @@ anyway: re-export a feature screen.
   `auth-service call {"call": "DELETE /auth/devices/{device_id}", "result": 204, "traceId": "0190f1a2…"}`.
   `log` masks long token-like strings, so it keeps only a field named `traceId` holding exactly 32 lowercase
   hex digits as is; the same value anywhere else is masked. Release builds log nothing of it.
-- **Finding a request in Grafana** (tunnel: chat-infra `docs/OBSERVABILITY.md`), with the trace id from that line:
+- **Finding a request in Grafana** (tunnel: chat-infra `docs/OBSERVABILITY.md`), with the trace id from
+  that line:
   - HAProxy (Loki): `{namespace="haproxy-controller"} |= "<trace id>"`;
   - auth-service's log lines (Loki): `{app="auth"} | json | trace_id="<trace id>"`;
   - its spans (Tempo): search by the trace id. The app's own span shows as missing ("parent missing"): the
@@ -513,8 +515,8 @@ Each step is agreed with the owner, built on a branch and merged before the next
    later Settings → Linked devices: name, type, "This phone", last used; pull to refresh; waits offline);
    ✅ removing a device (every one but this phone, confirmed first; `DELETE /auth/devices/{id}`, then the
    list reloads).
-4. **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana. Built: a `traceparent`
-   on every API call and a development log line with its trace id (§7); the check on a phone is next.
+4. ✅ **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana: a `traceparent` on
+   every API call and a development log line with its trace id (§7); all 7 calls found in production.
 
 Later (recorded, not scheduled):
 - **Release build + over-the-air updates**: a release APK on the S22 and **expo-updates** with EAS Update
