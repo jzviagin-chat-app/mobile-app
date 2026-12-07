@@ -1,7 +1,9 @@
 import createClient from 'openapi-fetch';
 
+import { log } from '../log';
 import { ApiError, NetworkError, toApiError, toRateLimit, type RateLimit } from './errors';
 import type { components, paths } from './schema';
+import { newTraceparent, traceIdOf } from './trace';
 
 type Schemas = components['schemas'];
 export type DeviceIn = Schemas['DeviceIn'];
@@ -26,8 +28,9 @@ export type AuthApiOptions = {
 
 /**
  * The calls the app makes to auth-service, typed from its OpenAPI schema. Every call either returns the
- * success body or throws ApiError (the server said no) / NetworkError (no answer). Never logs bodies or
- * headers: they carry phone numbers, codes and tokens.
+ * success body or throws ApiError (the server said no) / NetworkError (no answer). Every request carries a
+ * new W3C `traceparent` header (./trace.ts). Never logs bodies or headers (they carry phone numbers, codes
+ * and tokens), only the trace id.
  */
 export type AuthApi = ReturnType<typeof createAuthApi>;
 
@@ -36,6 +39,20 @@ export function createAuthApi({ baseUrl, fetch, timeoutMs = 15_000 }: AuthApiOpt
     baseUrl,
     // Resolve fetch per call, so tests and dev tools that replace globalThis.fetch are honoured.
     fetch: (request) => (fetch ?? globalThis.fetch)(request),
+  });
+
+  // Runs for every request the client sends (each call, each retry: a new request, a new trace id).
+  client.use({
+    onRequest({ request }) {
+      request.headers.set('traceparent', newTraceparent());
+    },
+    onResponse({ request, response, schemaPath }) {
+      logCall(request, schemaPath, response.status);
+    },
+    onError({ request, schemaPath }) {
+      // No answer at all: our timeout aborted it, or there is no connection.
+      logCall(request, schemaPath, request.signal.aborted ? 'timeout' : 'offline');
+    },
   });
 
   /** Runs one request with a timeout, mapping failures to ApiError / NetworkError. */
@@ -133,6 +150,18 @@ export function createAuthApi({ baseUrl, fetch, timeoutMs = 15_000 }: AuthApiOpt
       );
     },
   };
+}
+
+/**
+ * Development builds only (log.debug): one line per call, to find it in Grafana by its trace id. The path is
+ * the template (`/auth/devices/{device_id}`), never the URL with values; no bodies, no other headers.
+ */
+function logCall(request: Request, schemaPath: string, result: number | 'offline' | 'timeout') {
+  log.debug('auth-service call', {
+    call: `${request.method} ${schemaPath}`,
+    result,
+    traceId: traceIdOf(request.headers.get('traceparent') ?? ''),
+  });
 }
 
 export { ApiError, NetworkError };

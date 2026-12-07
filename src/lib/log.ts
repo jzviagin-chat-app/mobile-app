@@ -17,6 +17,11 @@ export function mask(text: string): string {
   });
 }
 
+// A W3C trace id (32 lowercase hex digits) would look like a token to LONG_TOKEN. It is not a secret, and it
+// is only useful unmasked (searched for in Grafana), so the field named `traceId` keeps it when it has exactly
+// that shape; anything else in that field is masked like every other string.
+const TRACE_ID = /^[0-9a-f]{32}$/;
+
 type Fields = Record<string, string | number | boolean | null | undefined>;
 
 function clean(fields?: Fields): Fields | undefined {
@@ -24,7 +29,9 @@ function clean(fields?: Fields): Fields | undefined {
   return Object.fromEntries(
     Object.entries(fields).map(([key, value]) => [
       key,
-      typeof value === 'string' ? mask(value) : value,
+      typeof value !== 'string' || (key === 'traceId' && TRACE_ID.test(value))
+        ? value
+        : mask(value),
     ]),
   );
 }

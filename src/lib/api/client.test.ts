@@ -5,8 +5,10 @@ const device = { platform: 'android', name: 'Test S22' } as const;
 /** A fake fetch that records requests and answers with the given response. */
 function fakeFetch(answer: () => Response | Promise<Response>) {
   const requests: { url: string; method: string; body: unknown; auth: string | null }[] = [];
+  const traceparents: (string | null)[] = [];
   const fetch = jest.fn(async (input: RequestInfo | URL) => {
     const request = input as Request;
+    traceparents.push(request.headers.get('traceparent'));
     const text = await request.text();
     requests.push({
       url: request.url,
@@ -16,7 +18,7 @@ function fakeFetch(answer: () => Response | Promise<Response>) {
     });
     return answer();
   });
-  return { fetch: fetch as unknown as typeof globalThis.fetch, requests };
+  return { fetch: fetch as unknown as typeof globalThis.fetch, requests, traceparents };
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -303,5 +305,129 @@ describe('createAuthApi: refreshTokens', () => {
     await expect(api(fetch).refreshTokens('refresh-1')).rejects.toEqual(
       new ApiError(status, code as never),
     );
+  });
+});
+
+describe('createAuthApi: traceparent', () => {
+  const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/;
+  const loggedIn = {
+    status: 'logged_in',
+    access_token: 'access-2',
+    token_type: 'Bearer',
+    expires_in: 900,
+    refresh_token: 'refresh-2',
+  };
+
+  /** One fake answer that fits every call (the body is only parsed by calls that read it). */
+  const answer = () =>
+    json(200, {
+      ...loggedIn,
+      resend_after_seconds: 60,
+      expires_in_seconds: 300,
+      devices: [],
+    });
+
+  const everyCall: [string, (auth: ReturnType<typeof api>) => Promise<unknown>][] = [
+    ['requestCode', (a) => a.requestCode('+972502345678')],
+    ['verifyCode', (a) => a.verifyCode('+972502345678', '123456', device)],
+    ['register', (a) => a.register('reg', 'Jacob', device)],
+    ['refreshTokens', (a) => a.refreshTokens('refresh-1')],
+    ['logout', (a) => a.logout('access-1')],
+    ['listDevices', (a) => a.listDevices('access-1')],
+    ['removeDevice', (a) => a.removeDevice('access-1', 'tablet-1')],
+  ];
+
+  it.each(everyCall)('%s sends a traceparent header', async (_name, call) => {
+    const { fetch, traceparents } = fakeFetch(answer);
+    await call(api(fetch));
+    expect(traceparents).toHaveLength(1);
+    expect(traceparents[0]).toMatch(TRACEPARENT);
+  });
+
+  it('sends a new traceparent with every request, also when the same call is repeated', async () => {
+    const { fetch, traceparents } = fakeFetch(answer);
+    const auth = api(fetch);
+    await auth.refreshTokens('refresh-1');
+    await auth.refreshTokens('refresh-1');
+    await auth.listDevices('access-1');
+    expect(new Set(traceparents).size).toBe(3);
+  });
+
+  it('keeps the Authorization header next to it', async () => {
+    const { fetch, requests, traceparents } = fakeFetch(answer);
+    await api(fetch).removeDevice('access-1', 'tablet-1');
+    expect(requests[0]?.auth).toBe('Bearer access-1');
+    expect(traceparents[0]).toMatch(TRACEPARENT);
+  });
+
+  describe('the development log line', () => {
+    let debug: jest.SpyInstance;
+    beforeEach(() => {
+      debug = jest.spyOn(console, 'debug').mockImplementation(() => undefined);
+    });
+    afterEach(() => debug.mockRestore());
+
+    it('names the call by its path template, the status and the full trace id', async () => {
+      const { fetch, traceparents } = fakeFetch(() => new Response(null, { status: 204 }));
+      await api(fetch).removeDevice('access-secret-token-123456789', 'tablet-1');
+      const traceId = traceparents[0]?.split('-')[1];
+      expect(debug).toHaveBeenCalledTimes(1);
+      expect(debug).toHaveBeenCalledWith('auth-service call', {
+        call: 'DELETE /auth/devices/{device_id}',
+        result: 204,
+        traceId,
+      });
+      const line = JSON.stringify(debug.mock.calls);
+      expect(line).not.toContain('access-secret-token');
+      expect(line).not.toContain('tablet-1');
+    });
+
+    it('logs an error status without the body, the phone or the code', async () => {
+      const { fetch } = fakeFetch(() =>
+        json(400, { error: 'invalid_code', message: 'Wrong code' }),
+      );
+      await api(fetch)
+        .verifyCode('+972502345678', '123456', device)
+        .catch(() => undefined);
+      expect(debug).toHaveBeenCalledWith('auth-service call', {
+        call: 'POST /auth/otp/verify',
+        result: 400,
+        traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      });
+      const line = JSON.stringify(debug.mock.calls);
+      expect(line).not.toContain('502345678');
+      expect(line).not.toContain('123456');
+      expect(line).not.toContain('invalid_code');
+    });
+
+    it('logs offline when there is no answer', async () => {
+      const fetch = jest.fn(() => Promise.reject(new TypeError('Network request failed')));
+      await api(fetch as unknown as typeof globalThis.fetch)
+        .requestCode('+972502345678')
+        .catch(() => undefined);
+      expect(debug).toHaveBeenCalledWith('auth-service call', {
+        call: 'POST /auth/otp/request',
+        result: 'offline',
+        traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      });
+    });
+
+    it('logs timeout when the request was aborted', async () => {
+      const fetch = jest.fn(
+        (input: RequestInfo | URL) =>
+          new Promise<Response>((_resolve, reject) => {
+            (input as Request).signal.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            );
+          }),
+      );
+      await api(fetch as unknown as typeof globalThis.fetch, 20)
+        .refreshTokens('refresh-1')
+        .catch(() => undefined);
+      expect(debug).toHaveBeenCalledWith(
+        'auth-service call',
+        expect.objectContaining({ call: 'POST /auth/token/refresh', result: 'timeout' }),
+      );
+    });
   });
 });

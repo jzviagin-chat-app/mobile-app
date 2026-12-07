@@ -30,3 +30,25 @@ describe('log', () => {
     });
   });
 });
+
+describe('log: traceId', () => {
+  const traceId = '0190f1a23b4c4d5e8f60718293a4b5c6';
+
+  it('keeps a W3C trace id in the traceId field', () => {
+    const spy = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    log.info('call', { traceId });
+    expect(spy).toHaveBeenCalledWith('call', { traceId });
+  });
+
+  it('masks the same value in any other field or in the message', () => {
+    const spy = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    log.info(`call ${traceId}`, { other: traceId });
+    expect(spy).toHaveBeenCalledWith('call [redacted]', { other: '[redacted]' });
+  });
+
+  it('masks a token passed as traceId', () => {
+    const spy = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    log.info('call', { traceId: 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0' });
+    expect(spy).toHaveBeenCalledWith('call', { traceId: '[redacted]' });
+  });
+});
