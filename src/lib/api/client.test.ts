@@ -374,7 +374,7 @@ describe('createAuthApi: traceparent', () => {
       expect(debug).toHaveBeenCalledTimes(1);
       expect(debug).toHaveBeenCalledWith('auth-service call', {
         call: 'DELETE /auth/devices/{device_id}',
-        result: 204,
+        result: '204',
         traceId,
       });
       const line = JSON.stringify(debug.mock.calls);
@@ -391,7 +391,7 @@ describe('createAuthApi: traceparent', () => {
         .catch(() => undefined);
       expect(debug).toHaveBeenCalledWith('auth-service call', {
         call: 'POST /auth/otp/verify',
-        result: 400,
+        result: '400',
         traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
       });
       const line = JSON.stringify(debug.mock.calls);

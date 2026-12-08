@@ -285,9 +285,11 @@ anyway: re-export a feature screen.
   trace id through HAProxy's access log and auth-service's spans and log lines (phase 8 step 4).
 - **Development builds** log one line per request, with the call (the path template, never the URL with
   values), the result (HTTP status, `offline` or `timeout`) and the full trace id:
-  `auth-service call {"call": "DELETE /auth/devices/{device_id}", "result": 204, "traceId": "0190f1a2…"}`.
-  `log` masks long token-like strings, so it keeps only a field named `traceId` holding exactly 32 lowercase
-  hex digits as is; the same value anywhere else is masked. Release builds log nothing of it.
+  `auth-service call {"call": "DELETE /auth/devices/{device_id}", "result": "204", "traceId": "0190f1a2…"}`.
+  Release builds log nothing of it.
+- **How `log` masks** (`src/lib/log.ts`): each field value is judged whole, as text (numbers too): an id (a
+  trace id, a UUID) is never masked, a phone number is masked, a token-like value is redacted, anything else
+  is kept. The message is free text and is searched inside for phone numbers and tokens, so ids go in fields.
 - **Finding a request in Grafana** (tunnel: chat-infra `docs/OBSERVABILITY.md`), with the trace id from
   that line:
   - HAProxy (Loki): `{namespace="haproxy-controller"} |= "<trace id>"`;
