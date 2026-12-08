@@ -7,10 +7,11 @@ GitHub org `jzviagin-chat-app`; the system design (services, contracts, phases) 
 **This is the real app, not a throwaway demo.** It starts with only the login flow, but its structure is the
 foundation for everything that comes later (chats over WebSocket, local message store, media, push, E2E).
 
-> **Status: the session done (phase 8 step 3 ✅).** Sign in by SMS code (phone → code → display name for a
-> new number), stay signed in across restarts (the token refreshed when a request needs it), see the
+> **Status: end-to-end trace done (phase 8 step 4 ✅).** Sign in by SMS code (phone → code → display name
+> for a new number), stay signed in across restarts (the token refreshed when a request needs it), see the
 > account's devices and remove the others, sign out. Hebrew or English, light or dark, following the phone.
-> Next: the end-to-end trace (step 4).
+> Every API call carries a `traceparent`, so it can be found in Grafana by its trace id. Next: phase 9 (chat
+> over WebSocket) and the later items (§12).
 
 ---
 
@@ -63,6 +64,7 @@ tested with our Expo SDK, like a curated lockfile. `npm run doctor` checks it.
 | Styling | **`StyleSheet`** + our theme tokens (light + dark) | CSS-in-JS with design tokens | No extra layer to learn; nothing to migrate later |
 | Keyboard | **react-native-keyboard-controller** (+ `react-native-reanimated`) | – | Follows the keyboard natively, also with Android's edge-to-edge display (SDK 58 default), where the window doesn't shrink for it; recommended by Expo's keyboard guide. React Native's own `KeyboardAvoidingView` left the buttons behind the keyboard when a login step switched with it open |
 | Network status | **expo-network** | `navigator.onLine` | Tells TanStack Query when the phone is offline (§5); Expo's own module, versioned with the SDK |
+| Random ids | **expo-crypto** | `crypto.randomUUID()` | Secure random ids: the `traceparent` of every API call (§7); later phase 9's `msg_id`s. Expo's own module |
 | i18n | **i18next** + `react-i18next` + **expo-localization** | i18next | The standard; typed keys; follows the phone language |
 | Validation | **zod 4** | zod | Config now; API/form edges later |
 | Tests | **Jest** (`jest-expo`) + **React Native Testing Library 14** | Jest + React Testing Library | Unit tests and screens rendered in Node |
@@ -276,6 +278,24 @@ anyway: re-export a feature screen.
   auth-service's README. `details` holds the error's machine-readable fields, each type-checked (a wrong
   value is dropped): `limit` and `retryAfterSeconds` (429, 503; else the `Retry-After` header),
   `attemptsLeft`, `resendAfterSeconds` (the code errors). It never logs bodies or headers.
+- **Every request carries a W3C `traceparent` header** (`src/lib/api/trace.ts`, added by an `openapi-fetch`
+  middleware in `client.ts`): `00-<trace id>-<span id>-01`, the trace id a random UUID without its dashes, the
+  span id 8 random bytes (`expo-crypto`), `01` = sampled (auth-service records a trace only when its caller's
+  is sampled). A new one for every request, also for every retry. So one request can be followed by its
+  trace id through HAProxy's access log and auth-service's spans and log lines (phase 8 step 4).
+- **Development builds** log one line per request, with the call (the path template, never the URL with
+  values), the result (HTTP status, `offline` or `timeout`) and the full trace id:
+  `auth-service call {"call": "DELETE /auth/devices/{device_id}", "result": "204", "traceId": "0190f1a2…"}`.
+  Release builds log nothing of it.
+- **How `log` masks** (`src/lib/log.ts`): each field value is judged whole, as text (numbers too): an id (a
+  trace id, a UUID) is never masked, a phone number is masked, a token-like value is redacted, anything else
+  is kept. The message is free text and is searched inside for phone numbers and tokens, so ids go in fields.
+- **Finding a request in Grafana** (tunnel: chat-infra `docs/OBSERVABILITY.md`), with the trace id from
+  that line:
+  - HAProxy (Loki): `{namespace="haproxy-controller"} |= "<trace id>"`;
+  - auth-service's log lines (Loki): `{app="auth"} | json | trace_id="<trace id>"`;
+  - its spans (Tempo): search by the trace id. The app's own span shows as missing ("parent missing"): the
+    app sends no spans until app observability (§12 "Later").
 
 **Tokens** (`src/lib/token-storage.ts`): `expo-secure-store`, one JSON item `{access, refresh,
 accessExpiresAt}` (one write keeps them consistent), `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` (not restored to
@@ -497,7 +517,8 @@ Each step is agreed with the owner, built on a branch and merged before the next
    later Settings → Linked devices: name, type, "This phone", last used; pull to refresh; waits offline);
    ✅ removing a device (every one but this phone, confirmed first; `DELETE /auth/devices/{id}`, then the
    list reloads).
-4. **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana.
+4. ✅ **End-to-end check**: one login traced app → ingress → auth → Postgres in Grafana: a `traceparent` on
+   every API call and a development log line with its trace id (§7); all 7 calls found in production.
 
 Later (recorded, not scheduled):
 - **Release build + over-the-air updates**: a release APK on the S22 and **expo-updates** with EAS Update
